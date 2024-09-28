@@ -9,13 +9,13 @@ namespace SurveyBasket.Api.Services
            new Poll
            {
                Id = 1,
-               Tile = "Poll 1",
+               Title = "Poll 1",
                Description = "first poll"
            },
             new Poll
             {
                 Id = 2,
-                Tile = "Second Poll",
+                Title = "Second Poll",
                 Description = "my seconde poll"
             }
            ];
@@ -35,7 +35,7 @@ namespace SurveyBasket.Api.Services
         {
             var currentPoll = Get(id);
             if(currentPoll is null ) return false;
-            currentPoll.Tile = poll.Tile; 
+            currentPoll.Title = poll.Title; 
             currentPoll.Description = poll.Description;
             return true;
         }
