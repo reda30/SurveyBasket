@@ -1,51 +1,97 @@
 ﻿
-using SurveyBasket.Api.Models;
+using Azure.Core;
+using Mapster;
+using SurveyBasket.Api.Entities;
+using System.Threading;
 
 namespace SurveyBasket.Api.Services
 {
-    public class PollService : IPollService
+    public class PollService(ApplicationDbContext context) : IPollService
     {
-        private  static readonly List<Poll> _Polls = [
-           new Poll
-           {
-               Id = 1,
-               Title = "Poll 1",
-               Description = "first poll"
-           },
-            new Poll
-            {
-                Id = 2,
-                Title = "Second Poll",
-                Description = "my seconde poll"
-            }
-           ];
-        public IEnumerable<Poll> GetAll() => _Polls;
+        private readonly ApplicationDbContext _context= context;
+        public async Task<IEnumerable<PollResponse>> GetAllAsync(CancellationToken cancellationToken) =>
+            await _context.Polls
+            .AsNoTracking()
+            .ProjectToType<PollResponse>()
+            .ToListAsync();
 
-        
-        public Poll? Get(int id)=> _Polls.SingleOrDefault(x => x.Id == id);
-
-        public Poll Add(Poll poll)
+        public async Task<Result<PollResponse>> GetAsync(int id, CancellationToken cancellationToken = default)
         {
-            poll.Id = _Polls.Count+ 1;
-            _Polls.Add(poll);
-            return poll;
+            var poll = await _context.Polls.FindAsync(id,cancellationToken);
+
+            return poll is not null 
+                ? Result.Success(poll.Adapt<PollResponse>()) 
+                : Result.Failure<PollResponse>(PollErrors.PollNotFound);
+        }
+        public async Task<IEnumerable<PollResponse>> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+          await _context.Polls
+        .Where(x => x.IsPublished && x.StartsAt <= DateOnly.FromDateTime(DateTime.UtcNow) && x.EndsAt >= DateOnly.FromDateTime(DateTime.UtcNow))
+        .AsNoTracking()
+        .ProjectToType<PollResponse>()
+        .ToListAsync(cancellationToken);
+
+
+        public async Task<Result<PollResponse>> AddAsync(PollRequest request, CancellationToken cancellationToken = default)
+        {
+            var poll = request.Adapt<Poll>();
+
+            var isExistingTitle =await _context.Polls.AnyAsync(x => x.Title == request.Title);
+
+            if (isExistingTitle) return Result.Failure<PollResponse>(PollErrors.DuplicatedPollTitle);
+
+            await _context.AddAsync(poll, cancellationToken);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+
+            return Result.Success(poll.Adapt<PollResponse>());
         }
 
-        public bool Update(int id, Poll poll)
+        public async  Task<Result> UpdateAsync(int id, PollRequest request, CancellationToken cancellationToken = default)
         {
-            var currentPoll = Get(id);
-            if(currentPoll is null ) return false;
-            currentPoll.Title = poll.Title; 
-            currentPoll.Description = poll.Description;
-            return true;
+            var isExistingTitle = await _context.Polls.AnyAsync(x => x.Title == request.Title && x.Id !=id , cancellationToken: cancellationToken);
+
+            if (isExistingTitle) return Result.Failure<PollResponse>(PollErrors.DuplicatedPollTitle);
+
+
+            var currentPoll = await _context.Polls.FindAsync(id, cancellationToken);
+
+            if (currentPoll is null) 
+                return Result.Failure(PollErrors.PollNotFound);
+
+
+
+            currentPoll.Title = request.Title;
+            currentPoll.Summary = request.Summary;
+            currentPoll.StartsAt = request.StartsAt;
+            currentPoll.EndsAt = request.EndsAt;
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return Result.Success();
         }
 
-        public bool Delete(int id)
+        public async Task<Result> DeleteAsync(int id, CancellationToken cancellationToken = default)
         {
-            var poll = Get(id);
-            if (poll is null) return false;
-            _Polls.Remove(poll);
-            return true;
+            var poll = await _context.Polls.FindAsync(id, cancellationToken);
+
+            if (poll is null) return Result.Failure(PollErrors.PollNotFound) ;
+
+            _context.Remove(poll!);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return Result.Success();
         }
+        public async Task<Result> TogglePublishStatusAsync(int id, CancellationToken cancellationToken = default)
+        {
+            var poll = await _context.Polls.FindAsync(id, cancellationToken);
+            if (poll is null) return Result.Failure(PollErrors.PollNotFound) ;
+
+            poll!.IsPublished = !poll.IsPublished;
+            await _context.SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+
     }
 }

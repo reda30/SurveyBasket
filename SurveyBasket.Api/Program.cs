@@ -1,11 +1,7 @@
 
-
 using SurveyBasket.Api;
-
-
 var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddDependecies();
+builder.Services.AddDependecies(builder.Configuration);
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -16,8 +12,10 @@ if (app.Environment.IsDevelopment())
 }
 app.UseHttpsRedirection();
 
+app.UseCors();
+
 app.UseAuthorization();
 
 app.MapControllers();
-
+app.UseExceptionHandler();
 app.Run();
