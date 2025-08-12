@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Identity.Client;
 using SurveyBasket.Api.Abstractions;
+using SurveyBasket.Api.Abstractions.Consts;
+using SurveyBasket.Api.Authentication.Filters;
 using SurveyBasket.Api.Contracts.Poll;
 using System.Reflection.Metadata.Ecma335;
 using System.Threading;
@@ -11,7 +13,6 @@ namespace SurveyBasket.Api.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize]
 
     public class PollsController(IPollService pollService) : ControllerBase
     {
@@ -19,12 +20,15 @@ namespace SurveyBasket.Api.Controllers
         private readonly IPollService _pollService = pollService;
 
         [HttpGet("")]
+        [HasPermission(Permissions.GetPolls)]
         public async  Task< IActionResult> GetAll(CancellationToken cancellationToken)
         {
        
             return Ok(await _pollService.GetAllAsync(cancellationToken));
         }
+
         [HttpGet("{id}")]
+        [HasPermission(Permissions.GetPolls)]
         public async Task<IActionResult> Get([FromRoute]int id, CancellationToken cancellationToken)
         {
             var result =await _pollService.GetAsync(id, cancellationToken);
@@ -33,11 +37,15 @@ namespace SurveyBasket.Api.Controllers
 
         }
         [HttpGet("current")]
+        [Authorize(Roles = DefaultRoles.Member)]
         public async Task<IActionResult> GetCurrent(CancellationToken cancellationToken)
         {
             return Ok(await _pollService.GetCurrentAsync(cancellationToken));
         }
+
+
         [HttpPost("")]
+        [HasPermission(Permissions.AddPolls)]
         public async Task<IActionResult> AddAsync([FromBody] PollRequest request, CancellationToken cancellationToken)
         {
 
@@ -47,6 +55,7 @@ namespace SurveyBasket.Api.Controllers
         }
 
         [HttpPut("{id}")]
+        [HasPermission(Permissions.UpdatePolls)]
         public async  Task<IActionResult> Update([FromRoute]int id, PollRequest request,CancellationToken cancellationToken)
         {
             var result = await _pollService.UpdateAsync(id, request,cancellationToken);
@@ -56,6 +65,7 @@ namespace SurveyBasket.Api.Controllers
 
         }
         [HttpDelete("{id}")]
+        [HasPermission(Permissions.DeletePolls)]
         public async Task< IActionResult> Delete ([FromRoute]int id, CancellationToken cancellationToken)
         {
             var result =await _pollService.DeleteAsync(id);
@@ -65,6 +75,7 @@ namespace SurveyBasket.Api.Controllers
 
         }
         [HttpPut("{id}/togglePublish")]
+        [HasPermission(Permissions.UpdatePolls)]
         public async Task<IActionResult> TogglePublish([FromRoute] int id, CancellationToken cancellationToken)
         {
             var result = await _pollService.TogglePublishStatusAsync(id, cancellationToken);

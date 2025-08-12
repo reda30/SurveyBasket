@@ -1,14 +1,17 @@
 ﻿
 using Azure.Core;
+using Hangfire;
 using Mapster;
 using SurveyBasket.Api.Entities;
 using System.Threading;
 
 namespace SurveyBasket.Api.Services
 {
-    public class PollService(ApplicationDbContext context) : IPollService
+    public class PollService(ApplicationDbContext context,INotificationService notificationService) : IPollService
     {
         private readonly ApplicationDbContext _context= context;
+        private readonly INotificationService _notificationService = notificationService;
+
         public async Task<IEnumerable<PollResponse>> GetAllAsync(CancellationToken cancellationToken) =>
             await _context.Polls
             .AsNoTracking()
@@ -89,7 +92,13 @@ namespace SurveyBasket.Api.Services
             if (poll is null) return Result.Failure(PollErrors.PollNotFound) ;
 
             poll!.IsPublished = !poll.IsPublished;
+
             await _context.SaveChangesAsync(cancellationToken);
+
+            if (poll.IsPublished && poll.StartsAt == DateOnly.FromDateTime(DateTime.UtcNow))
+
+                BackgroundJob.Enqueue(() => _notificationService.SendNewPollsNotification(poll.Id));
+
             return Result.Success();
         }
 

@@ -10,6 +10,11 @@ using System.Reflection;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using SurveyBasket.Authentication;
+using SurveyBasket.Api.Settings;
+using Microsoft.AspNetCore.Identity.UI.Services;
+using Hangfire;
+using Microsoft.AspNetCore.Authorization;
+using SurveyBasket.Api.Authentication.Filters;
 
 
 namespace SurveyBasket.Api
@@ -39,15 +44,27 @@ namespace SurveyBasket.Api
                     .AddFluentValidationConfig();
 
             services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IEmailSender, EmailService>();
+            services.AddScoped<INotificationService, NotificationService>();
             services.AddScoped<IPollService, PollService>();
             services.AddScoped<IQuestionService, QuestionService>();
             services.AddScoped<IVoteService, VoteService>();
             services.AddScoped<IResultService, ResultService>();
-
-
+            services.AddScoped<ICacheService, CacheService>();
+            services.AddScoped<IUserService, UserService>();
+            services.AddScoped<IRoleService, RoleService>();
+      
 
             services.AddExceptionHandler<GlobalExceptionHandler>();
             services.AddProblemDetails();
+            services.AddBackgroundJobsConfig(configuration);
+
+
+            services.AddHttpContextAccessor();
+
+            services.Configure<MailSettings>(configuration.GetSection(nameof(MailSettings)));
+
+            services.AddHealthChecks();
 
 
             // scan all the program and any class the implement IValudatior make inject for it in program.cs 
@@ -85,8 +102,12 @@ namespace SurveyBasket.Api
         private static IServiceCollection AddAuthConig(this IServiceCollection services,IConfiguration configuration)
         {
             services
-             .AddIdentity<ApplicationUser, IdentityRole>()
-             .AddEntityFrameworkStores<ApplicationDbContext>();
+             .AddIdentity<ApplicationUser, ApplicationRole>()
+             .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddDefaultTokenProviders();
+
+            services.AddTransient<IAuthorizationHandler, PermissionAuthorizationHandler>();
+            services.AddTransient<IAuthorizationPolicyProvider, PermissionAuthorizationPolicyProvider>();
 
             services.AddSingleton<IJwtPrvoider, JwtPrvoider>();
             //services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
@@ -121,7 +142,30 @@ namespace SurveyBasket.Api
 
                 };
             });
+
+            services.Configure<IdentityOptions>(options =>
+            {
+                options.Password.RequiredLength = 8;
+                options.SignIn.RequireConfirmedEmail = true;
+                options.User.RequireUniqueEmail = true;
+            });
             return services;
         }
+
+
+        private static IServiceCollection AddBackgroundJobsConfig(this IServiceCollection services, IConfiguration configuration)
+        {
+            services.AddHangfire(config => config
+           .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+           .UseSimpleAssemblyNameTypeSerializer()
+           .UseRecommendedSerializerSettings()
+           .UseSqlServerStorage(configuration.GetConnectionString("HangfireConnection")));
+
+            services.AddHangfireServer();
+
+            return services;
+
+        }
+
     }
 }
